@@ -185,6 +185,10 @@ class ProductionSmokeTests(unittest.TestCase):
         context.load_cert_chain(certfile=str(cls.cert), keyfile=str(cls.key))
         cls.server.socket = context.wrap_socket(cls.server.socket, server_side=True)
         cls.server.mode = "good"
+        # Monitor integration reuses setUpClass directly, without this class's setUp.
+        cls.server.health_user = USER
+        cls.server.health_auth = basic(USER, FIXTURE_TOKEN)
+        cls.server.requests = []
         cls.server.public = private / "public"
         cls.server.public.mkdir()
         cls.server.receipt = private / "receipt.json"

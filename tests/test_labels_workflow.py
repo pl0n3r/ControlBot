@@ -258,7 +258,7 @@ class LabelsWorkflowTests(unittest.TestCase):
         self.assertEqual(workflow.count("uses: pl0n3r/factory/.github/workflows/etiquetas.yml@v1"), 3)
         self.assertEqual(
             workflow.count(
-                "uses: pl0n3r/factory/.github/workflows/etiquetas-pr.yml@a2a2350b8ce686fda5aa06f49cd0e9accaa9ed98"
+                "uses: pl0n3r/factory/.github/workflows/etiquetas-pr.yml@50ac64672e0299e9a3079173edc95bdd2692877a"
             ),
             1,
         )
@@ -272,7 +272,7 @@ class LabelsWorkflowTests(unittest.TestCase):
         block = workflow[start:end]
         split = (
             "uses: pl0n3r/factory/.github/workflows/etiquetas-pr.yml@"
-            "a2a2350b8ce686fda5aa06f49cd0e9accaa9ed98"
+            "50ac64672e0299e9a3079173edc95bdd2692877a"
         )
         self.assertIn(split, block)
         self.assertIn("pull-requests: write", block)

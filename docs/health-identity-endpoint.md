@@ -24,6 +24,14 @@ No modifications to owner login, password files, AuthUserFile, deploy configurat
 
 Run: python3 -m unittest -v tests/test_health_http_identity_endpoint.py
 
+## Authenticated smoke and observer boundary (#1524)
+
+The existing read-only `scripts/production-smoke.sh` checks exactly `GET /health.php` over verified HTTPS. It first requires a denial (401/403) without credentials, then sends Basic Auth only to that path, with redirects disabled. Success requires HTTP 200, JSON with exactly the three identity fields (no duplicate members), the expected version/SHA, Cache-Control containing no-store and Pragma containing no-cache. A separate cookie jar performs the restricted overview/login/session checks; a health cookie cannot authenticate the application. No credentials, authorization headers, identity body or raw exceptions are printed. The canonical route has no `/health` alias.
+
+Run the local regression with `python3 -m unittest discover -s tests -p test_production_smoke.py -v` (Python, Bash, OpenSSL and PHP required). Its TLS fixture maps valid synthetic Basic Auth to server variables, executes the existing PHP identity handler against a private HMAC-signed synthetic receipt, and exercises malformed/mismatched responses, auth and forwarded-header denials, redirects, cache headers and independent session behavior. This is not a live Apache/LiteSpeed or signer test.
+
+The existing deploy/observation workflows select `/health.php`, but the observer caller passes the path and expected SHA without owner authentication. A successful unauthenticated observation cannot establish this owner-gated identity; a denial must remain non-green. An authorized connection of the observer to the real owner-authenticated route, private artifact receipt and deployment credentials remains separate work under #625. Do not publish health, add an alias, weaken Basic Auth, enable deployment variables, or use actual credentials or domain to satisfy this offline leaf.
+
 ## Exact-HEAD acceptance gates
 
 Issue #817 AC-05 requires the existing GitHub Actions check `Pruebas de contrato e integración`, defined by the `contrato` job in `.github/workflows/ci.yml`. Verify its terminal success on the **same PR HEAD** as the separate, independently required `Validar` check; neither a renamed assertion nor a fixture substitutes for those actual check runs. AC-01 through AC-04 exercise the offline endpoint tests and deny-by-default configuration.

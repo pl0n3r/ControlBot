@@ -80,6 +80,20 @@ def request(opener, url: str, method: str = "GET", data: bytes | None = None,
         return response.status, response.headers, body
 
 
+def unique_members(pairs: list[tuple[str, object]]) -> dict:
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate health member")
+        result[key] = value
+    return result
+
+
+def header_tokens(headers, name: str) -> set[str]:
+    return {part.strip().lower() for value in headers.get_all(name, [])
+            for part in value.split(",")}
+
+
 def location_matches(headers, expected: str, origin: str) -> bool:
     value = headers.get("Location")
     if not value:
@@ -118,21 +132,32 @@ def main() -> None:
             fail()
     context = ssl.create_default_context(cafile=cafile)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
-    jar = http.cookiejar.CookieJar()
-    opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=context),
-                                         urllib.request.HTTPCookieProcessor(jar), NoRedirect())
+    # Health has its own opener: neither Basic Auth nor health cookies can
+    # satisfy the independent application-session checks.
+    health_opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=context), NoRedirect())
+    health_url = origin + "/health.php"
+    status, _, _ = request(health_opener, health_url)
+    if status not in (401, 403):
+        fail()
     auth = base64.b64encode((health_user + ":" + health_password).encode()).decode("ascii")
-    status, headers, data = request(opener, origin + "/health", headers={"Authorization": "Basic " + auth})
-    if status != 200 or not headers.get("Content-Type", "").lower().startswith("application/json"):
+    status, headers, data = request(health_opener, health_url, headers={"Authorization": "Basic " + auth})
+    content_types = headers.get_all("Content-Type", [])
+    if (status != 200 or len(content_types) != 1
+            or content_types[0].split(";", 1)[0].strip().lower() != "application/json"
+            or "no-store" not in header_tokens(headers, "Cache-Control")
+            or "no-cache" not in header_tokens(headers, "Pragma")):
         fail()
     try:
-        identity = json.loads(data)
+        identity = json.loads(data, object_pairs_hook=unique_members)
     except (ValueError, UnicodeError):
         fail()
     if (not isinstance(identity, dict) or set(identity) != {"status", "version", "release_sha"}
             or identity["status"] != "ok" or identity["version"] != version
             or identity["release_sha"] != sha):
         fail()
+    jar = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=context),
+                                         urllib.request.HTTPCookieProcessor(jar), NoRedirect())
     status, headers, _ = request(opener, origin + "/overview")
     if not (status in (401, 403) or status in (302, 303) and location_matches(headers, "/login", origin)):
         fail()
